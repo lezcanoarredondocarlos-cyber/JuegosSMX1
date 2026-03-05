@@ -2,160 +2,495 @@
 <html lang="ca">
 <head>
 <meta charset="UTF-8">
-<title>Pong de Gossos 🐶</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pong Millorat - Neón Puro</title>
+
 <style>
-    body {
-        margin: 0;
-        background: #87CEEB;
-        overflow: hidden;
-        font-family: Arial, sans-serif;
-        text-align: center;
-    }
-    canvas {
-        background: #4CAF50;
-        display: block;
-        margin: auto;
-        border: 4px solid black;
-    }
-    h1 {
-        margin: 10px;
-    }
+  body {
+    margin: 0;
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    font-family: "Segoe UI", sans-serif;
+    touch-action: none;
+  }
+
+  canvas {
+    display: block; 
+  }
+
+  /* MENÚ */
+  #menu {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: white;
+    z-index: 10;
+  }
+
+  h1 {
+    font-size: 8vw;
+    margin-bottom: 10px;
+    text-shadow: 0 0 20px #00eaff, 0 0 40px #00eaff;
+  }
+
+  p.subtitle {
+    font-size: 1.5vw;
+    color: #aaa;
+    margin-bottom: 30px;
+  }
+
+  .difficulty {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 30px;
+  }
+
+  .diff-btn {
+    padding: 12px 30px;
+    border-radius: 12px;
+    border: 2px solid #00eaff;
+    background: transparent;
+    color: #fff;
+    font-size: 2vw;
+    cursor: pointer;
+    transition: 0.3s;
+  }
+
+  .diff-btn:hover {
+    background: rgba(0, 234, 255, 0.2);
+    transform: translateY(-3px);
+  }
+
+  .selected {
+    background: #00eaff !important;
+    color: #000 !important;
+    box-shadow: 0 0 15px #00eaff;
+  }
+
+  .btn {
+    padding: 15px 50px;
+    border: none;
+    border-radius: 999px;
+    font-size: 2.5vw;
+    font-weight: bold;
+    cursor: pointer;
+    background: linear-gradient(45deg, #00bcd4, #00eaff);
+    color: #000;
+    box-shadow: 0 0 20px rgba(0, 234, 255, 0.5);
+    transition: 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 30px #00eaff;
+  }
+
+  @media (max-width: 768px) {
+    h1 { font-size: 15vw; }
+    p.subtitle { font-size: 4vw; }
+    .diff-btn { font-size: 4vw; padding: 10px 20px; }
+    .btn { font-size: 6vw; padding: 12px 30px; }
+  }
 </style>
 </head>
+
 <body>
 
-<h1>🐶 Pong de Gossos 🦴</h1>
-<h2 id="score">0 - 0</h2>
-<canvas id="gameCanvas" width="800" height="400"></canvas>
+<div id="menu">
+  <h1>PONG NEON</h1>
+  <p class="subtitle">Clàssic, Ràpid i Amb Estil</p>
+
+  <div class="difficulty">
+    <button class="diff-btn selected" onclick="setDifficulty('easy', event)">Fàcil</button>
+    <button class="diff-btn" onclick="setDifficulty('normal', event)">Normal</button>
+    <button class="diff-btn" onclick="setDifficulty('hard', event)">Difícil</button>
+  </div>
+
+  <button class="btn" onclick="startGame()">Començar</button>
+</div>
+
+<canvas id="game"></canvas>
 
 <script>
-const canvas = document.getElementById("gameCanvas");
+const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-let playerScore = 0;
-let opponentScore = 0;
+let W, H;
 
-const dogWidth = 20;
-const dogHeight = 100;
+// SISTEMA D'ÀUDIO
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+const audioCtx = new AudioContext();
 
-let player = {
-    x: 10,
-    y: canvas.height / 2 - dogHeight / 2,
-    dy: 0
-};
-
-let opponent = {
-    x: canvas.width - 30,
-    y: canvas.height / 2 - dogHeight / 2
-};
-
-let bone = {
-    x: canvas.width / 2,
-    y: canvas.height / 2,
-    radius: 10,
-    speed: 4,
-    dx: 4,
-    dy: 4
-};
-
-document.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowUp") player.dy = -6;
-    if (e.key === "ArrowDown") player.dy = 6;
-});
-
-document.addEventListener("keyup", () => {
-    player.dy = 0;
-});
-
-function drawDog(x, y) {
-    ctx.font = "60px Arial";
-    ctx.fillText("🐶", x, y + 60);
+function playTone(freq, type = 'square', duration = 0.1) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime); 
+  gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
 }
 
-function drawBone() {
-    ctx.font = "30px Arial";
-    ctx.fillText("🦴", bone.x, bone.y);
+// OBJECTES DEL JOC
+const paddleW = 15;
+const paddleH = 150; 
+const player = { x: 30, y: 0, score: 0 };
+const enemy  = { x: 0, y: 0, score: 0 };
+const ball = { x: 0, y: 0, size: 12, dx: 0, dy: 0 };
+
+let lastHitter = null; // 'player' o 'enemy'
+
+// EFECTES
+let shakeTime = 0;
+let shakeIntensity = 0;
+let rally = 0;
+let scorePop = 0;
+let hitParticles = []; // NOU: Partícules d'impacte
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    W = canvas.width;
+    H = canvas.height;
+    enemy.x = W - 45;
+    player.y = Math.max(0, Math.min(H - paddleH, player.y));
+    enemy.y = Math.max(0, Math.min(H - paddleH, enemy.y));
+}
+window.addEventListener('resize', resize);
+resize();
+
+// DIFICULTAT
+let aiLerp = 0.04; 
+let ballBaseSpeed = 6; 
+const maxBallSpeed = 28; 
+let gameStarted = false;
+const maxScore = 11; 
+
+function setDifficulty(level, ev) {
+  document.querySelectorAll(".diff-btn").forEach(btn => btn.classList.remove("selected"));
+  ev.target.classList.add("selected");
+  if (level === "easy")  { aiLerp = 0.04; ballBaseSpeed = 6; }
+  if (level === "normal"){ aiLerp = 0.12; ballBaseSpeed = 9; }
+  if (level === "hard")  { aiLerp = 0.35; ballBaseSpeed = 15; } 
 }
 
-function move() {
-    player.y += player.dy;
+function startGame() {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  document.getElementById("menu").style.display = "none";
+  player.y = H/2 - paddleH/2;
+  enemy.y = H/2 - paddleH/2;
+  player.score = 0;
+  enemy.score = 0;
+  rally = 0;
+  lastHitter = null;
+  hitParticles = [];
+  resetBall();
+  gameStarted = true;
+}
 
-    // Límit jugador
-    if (player.y < 0) player.y = 0;
-    if (player.y + dogHeight > canvas.height)
-        player.y = canvas.height - dogHeight;
+// FONS ANIMAT
+let gradientShift = 0;
+let bgParticles = [];
+for (let i = 0; i < (W*H)/12000; i++) {
+  bgParticles.push({ x: Math.random() * W, y: Math.random() * H, size: Math.random() * 2 + 1, speed: Math.random() * 0.8 + 0.2 });
+}
+let trail = [];
 
-    // Moviment automàtic oponent
-    if (opponent.y + dogHeight / 2 < bone.y)
-        opponent.y += 4;
-    else
-        opponent.y -= 4;
+// CONTROLS
+const keys = { ArrowUp: false, ArrowDown: false };
+document.addEventListener("keydown", e => { if (e.key in keys) keys[e.key] = true; });
+document.addEventListener("keyup", e => { if (e.key in keys) keys[e.key] = false; });
+canvas.addEventListener("touchmove", e => {
+  if (!gameStarted) return;
+  e.preventDefault();
+  let touchY = e.touches[0].clientY;
+  player.y = touchY - paddleH/2;
+  player.y = Math.max(0, Math.min(H - paddleH, player.y));
+}, {passive: false});
 
-    // Moviment os
-    bone.x += bone.dx;
-    bone.y += bone.dy;
+function triggerShake(intensity) {
+  shakeTime = 12;
+  shakeIntensity = intensity;
+}
 
-    // Rebot superior i inferior
-    if (bone.y < 0 || bone.y > canvas.height)
-        bone.dy *= -1;
+// NOU: Funcions de partícules
+function spawnParticles(x, y, color) {
+  for(let i=0; i<12; i++) {
+    hitParticles.push({
+      x: x, y: y,
+      vx: (Math.random() - 0.5) * 15,
+      vy: (Math.random() - 0.5) * 15,
+      life: 1,
+      color: color
+    });
+  }
+}
 
-    // Col·lisió jugador
-    if (bone.x < player.x + dogWidth &&
-        bone.y > player.y &&
-        bone.y < player.y + dogHeight) {
-        bone.dx *= -1;
+function updateAndDrawParticles() {
+  for(let i = hitParticles.length - 1; i >= 0; i--) {
+    let p = hitParticles[i];
+    p.x += p.vx; 
+    p.y += p.vy;
+    p.life -= 0.04; // Velocitat a la que s'esvaeixen
+    
+    if(p.life <= 0) { 
+      hitParticles.splice(i, 1); 
+      continue; 
     }
-
-    // Col·lisió oponent
-    if (bone.x > opponent.x &&
-        bone.y > opponent.y &&
-        bone.y < opponent.y + dogHeight) {
-        bone.dx *= -1;
-    }
-
-    // Punt jugador
-    if (bone.x > canvas.width) {
-        playerScore++;
-        resetBone();
-    }
-
-    // Punt oponent
-    if (bone.x < 0) {
-        opponentScore++;
-        resetBone();
-    }
-
-    document.getElementById("score").innerText =
-        playerScore + " - " + opponentScore;
-
-    // Final del joc
-    if (playerScore === 11 || opponentScore === 11) {
-        alert(playerScore === 11 ? "🐶 Has guanyat!" : "🐶 L'oponent guanya!");
-        playerScore = 0;
-        opponentScore = 0;
-    }
+    
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
 }
 
-function resetBone() {
-    bone.x = canvas.width / 2;
-    bone.y = canvas.height / 2;
-    bone.dx *= -1;
+// --- DIBUIX ---
+function drawAnimatedBackground() {
+  gradientShift += 0.003;
+  const grad = ctx.createLinearGradient(0, 0, W * Math.sin(gradientShift), H * Math.cos(gradientShift));
+  grad.addColorStop(0, "#000814");
+  grad.addColorStop(0.5, "#001d3d");
+  grad.addColorStop(1, "#003566");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.setLineDash([20, 20]);
+  ctx.beginPath();
+  ctx.moveTo(W/2, 0);
+  ctx.lineTo(W/2, H);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 + Math.sin(gradientShift*10)*0.05})`;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = "rgba(0, 234, 255, 0.4)";
+  bgParticles.forEach(p => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    p.y += p.speed;
+    if (p.y > H) { p.y = -5; p.x = Math.random() * W; }
+  });
 }
 
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawDog(player.x, player.y);
-    drawDog(opponent.x, opponent.y);
-    drawBone();
+// Dibuixar pilota i estela com a cercles brillants
+function drawGlowCircle(x, y, radius, color, glowColor) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.shadowColor = glowColor;
+  ctx.shadowBlur = 20;
+  ctx.fill();
+  ctx.shadowBlur = 0;
 }
 
-function gameLoop() {
-    move();
-    draw();
-    requestAnimationFrame(gameLoop);
+function drawHUD() {
+  ctx.font = `bold ${(W*0.06) + scorePop}px "Segoe UI"`; 
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "#00eaff";
+  ctx.shadowBlur = 20;
+  ctx.fillText(player.score, W/4, H * 0.15); 
+  ctx.fillText(enemy.score, (W/4) * 3, H * 0.15);
+  ctx.shadowBlur = 0;
+
+  if (rally > 2) {
+    ctx.font = `bold ${W*0.02}px "Segoe UI"`;
+    ctx.fillStyle = rally > 10 ? "#ff0055" : "#ffd000";
+    ctx.shadowColor = rally > 10 ? "#ff0055" : "#ffd000";
+    ctx.shadowBlur = 10;
+    ctx.fillText(`RACHA: ${rally}🔥`, W/2, H * 0.1);
+    ctx.shadowBlur = 0;
+  }
+
+  if (scorePop > 0) scorePop -= 1;
 }
 
-gameLoop();
+function drawPaddle(p, isPlayer) {
+  ctx.save();
+  const mainColor = isPlayer ? "#00eaff" : "#ff0055";
+  const dimColor  = isPlayer ? "#0077b6" : "#aa0033";
+  
+  ctx.shadowColor = mainColor;
+  ctx.shadowBlur = 20;
+  const grad = ctx.createLinearGradient(p.x, p.y, p.x + paddleW, p.y + paddleH);
+  grad.addColorStop(0, mainColor);
+  grad.addColorStop(0.5, dimColor);
+  grad.addColorStop(1, mainColor);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(p.x, p.y, paddleW, paddleH, 8); 
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.5)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// --- LÒGICA ---
+function update() {
+  if (!gameStarted) return;
+
+  let playerSpeed = H * 0.018; 
+  if (keys.ArrowUp) player.y -= playerSpeed;
+  if (keys.ArrowDown) player.y += playerSpeed;
+  player.y = Math.max(0, Math.min(H - paddleH, player.y));
+
+  // Lògica IA suau
+  if (ball.dx > 0) {
+    enemy.y += ((ball.y - paddleH/2) - enemy.y) * aiLerp;
+  } else {
+    enemy.y += ((H/2 - paddleH/2) - enemy.y) * 0.02;
+  }
+  enemy.y = Math.max(0, Math.min(H - paddleH, enemy.y));
+
+  let currentSpeed = Math.sqrt(ball.dx*ball.dx + ball.dy*ball.dy);
+  let speedRatio = currentSpeed / maxBallSpeed;
+
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+
+  trail.push({ x: ball.x, y: ball.y });
+  if (trail.length > 15) trail.shift(); 
+
+  // Colors actuals
+  let c1 = lastHitter === 'player' ? "#ffffff" : (lastHitter === 'enemy' ? "#ffffff" : "#ffffff");
+  let c2 = lastHitter === 'player' ? "#00eaff" : (lastHitter === 'enemy' ? "#ff0055" : "#aaaaaa");
+
+  // Rebots a la paret
+  if (ball.y - ball.size <= 0) { 
+    ball.dy = Math.abs(ball.dy); ball.y = ball.size; 
+    playTone(220 * (0.8 + speedRatio)); 
+    spawnParticles(ball.x, ball.y, c2); 
+  } 
+  else if (ball.y + ball.size >= H) { 
+    ball.dy = -Math.abs(ball.dy); ball.y = H - ball.size; 
+    playTone(220 * (0.8 + speedRatio)); 
+    spawnParticles(ball.x, ball.y, c2);
+  }
+
+  // Rebot Raqueta Jugador
+  if (ball.dx < 0 && ball.x - ball.size <= player.x + paddleW && ball.x + ball.size >= player.x && ball.y + ball.size >= player.y && ball.y - ball.size <= player.y + paddleH) {
+    let hitPoint = (ball.y - (player.y + paddleH / 2)) / (paddleH / 2);
+    let speed = currentSpeed * 1.08; 
+    if (speed > maxBallSpeed) speed = maxBallSpeed;
+    ball.dx = speed * Math.cos(hitPoint * (Math.PI / 3));
+    ball.dy = speed * Math.sin(hitPoint * (Math.PI / 3));
+    ball.x = player.x + paddleW + ball.size; 
+    rally++;
+    lastHitter = 'player';
+    triggerShake(speedRatio * 5); 
+    playTone(440 * (0.8 + speedRatio)); 
+    spawnParticles(ball.x, ball.y, "#00eaff");
+  }
+
+  // Rebot Raqueta Enemic
+  if (ball.dx > 0 && ball.x + ball.size >= enemy.x && ball.x - ball.size <= enemy.x + paddleW && ball.y + ball.size >= enemy.y && ball.y - ball.size <= enemy.y + paddleH) {
+    let hitPoint = (ball.y - (enemy.y + paddleH / 2)) / (paddleH / 2);
+    let speed = currentSpeed * 1.08;
+    if (speed > maxBallSpeed) speed = maxBallSpeed;
+    ball.dx = -speed * Math.cos(hitPoint * (Math.PI / 3));
+    ball.dy = speed * Math.sin(hitPoint * (Math.PI / 3));
+    ball.x = enemy.x - ball.size; 
+    rally++;
+    lastHitter = 'enemy'; 
+    triggerShake(speedRatio * 5);
+    playTone(440 * (0.8 + speedRatio)); 
+    spawnParticles(ball.x, ball.y, "#ff0055");
+  }
+
+  // Gols
+  if (ball.x + ball.size < 0) { 
+    enemy.score++; scorePop = 30; triggerShake(15); 
+    spawnParticles(0, ball.y, "#ff0055"); resetBall(); 
+  }
+  if (ball.x - ball.size > W) { 
+    player.score++; scorePop = 30; triggerShake(15); 
+    spawnParticles(W, ball.y, "#00eaff"); resetBall(); 
+  }
+
+  // Final del joc
+  if (player.score >= maxScore || enemy.score >= maxScore) {
+    gameStarted = false;
+    setTimeout(() => {
+      alert(player.score >= enemy.score ? "🏆 HAS GUANYAT LA PARTIDA! 🏆" : "💀 HAS PERDUT... 💀");
+      document.getElementById("menu").style.display = "flex";
+    }, 100);
+  }
+}
+
+function resetBall() {
+  ball.x = W/2;
+  ball.y = H/2;
+  rally = 0; 
+  lastHitter = null; 
+  let angle = (Math.random() * (Math.PI / 2)) - (Math.PI / 4); 
+  let direction = Math.random() > 0.5 ? 1 : -1;
+  ball.dx = direction * ballBaseSpeed * Math.cos(angle);
+  ball.dy = ballBaseSpeed * Math.sin(angle);
+  trail = [];
+}
+
+function loop() {
+  ctx.save();
+  if (shakeTime > 0) {
+    let dx = (Math.random() - 0.5) * shakeIntensity;
+    let dy = (Math.random() - 0.5) * shakeIntensity;
+    ctx.translate(dx, dy);
+    shakeTime--;
+  }
+
+  drawAnimatedBackground();
+  
+  if (gameStarted) {
+    drawPaddle(player, true);
+    drawPaddle(enemy, false); // Diferent color d'ombra
+    
+    // Color de la bola segons qui l'ha colpejat per última vegada
+    let c1 = "#ffffff"; // Nucli blanc
+    let c2 = lastHitter === 'player' ? "#00eaff" : (lastHitter === 'enemy' ? "#ff0055" : "#aaaaaa"); // Aura de color
+    
+    // Dibuixa l'estela
+    for (let i = 0; i < trail.length; i++) {
+      ctx.globalAlpha = (i + 1) / trail.length * 0.4;
+      drawGlowCircle(trail[i].x, trail[i].y, ball.size * (0.4 + (i/trail.length)*0.6), c1, c2);
+    }
+    ctx.globalAlpha = 1;
+    
+    // Dibuixa la bola i partícules
+    drawGlowCircle(ball.x, ball.y, ball.size, c1, c2);
+    updateAndDrawParticles();
+    
+    drawHUD();
+  }
+  
+  ctx.restore(); 
+  update();
+  requestAnimationFrame(loop);
+}
+
+loop();
 </script>
 
 </body>

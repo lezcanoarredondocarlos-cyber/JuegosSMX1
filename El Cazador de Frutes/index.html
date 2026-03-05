@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Ghost Hunter Pro - Clean Neon Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            background: #020205;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        canvas {
+            border: none;
+            background: #020205;
+            display: none;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover; 
+            z-index: 1;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .stats {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            display: none;
+            flex-direction: column;
+            gap: 15px;
+            font-size: 14px;
+            letter-spacing: 1px;
+            background: rgba(10, 10, 25, 0.8);
+            padding: 20px 30px;
+            border-radius: 10px;
+            border: 2px solid #00f2fe;
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.3);
+            pointer-events: auto;
+        }
+
+        #score { color: #00f2fe; text-shadow: 0 0 10px #00f2fe; }
+        #lives { color: #ff0055; text-shadow: 0 0 10px #ff0055; }
+
+        #menu {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(10, 10, 25, 0.9);
+            padding: 40px 60px;
+            border-radius: 15px;
+            border: 2px solid #00f2fe;
+            box-shadow: 0 0 30px rgba(0, 242, 254, 0.3);
+            text-align: center;
+            pointer-events: auto;
+        }
+
+        #menu h1 {
+            margin-top: 0;
+            color: #ffea00;
+            font-size: 30px;
+            text-shadow: 0 0 15px rgba(255, 234, 0, 0.5);
+            line-height: 1.5;
+        }
+
+        #menu p {
+            margin-bottom: 30px;
+            font-size: 12px;
+            color: #ff0055;
+            text-shadow: 0 0 10px rgba(255, 0, 85, 0.8);
+            letter-spacing: 2px;
+        }
+
+        .btn {
+            background: #1a1a2e;
+            color: white;
+            border: 2px solid;
+            padding: 15px 30px;
+            margin: 10px;
+            font-size: 16px;
+            font-family: 'Press Start 2P', cursive;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 280px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            transform: scale(1.05);
+            color: #000;
+        }
+
+        .btn-facil { border-color: #00ffaa; box-shadow: 0 0 10px rgba(0, 255, 170, 0.3); }
+        .btn-facil:hover { background: #00ffaa; box-shadow: 0 0 20px #00ffaa; }
+        
+        .btn-normal { border-color: #ffea00; box-shadow: 0 0 10px rgba(255, 234, 0, 0.3); }
+        .btn-normal:hover { background: #ffea00; box-shadow: 0 0 20px #ffea00; }
+        
+        .btn-dificil { border-color: #ff0055; box-shadow: 0 0 10px rgba(255, 0, 85, 0.3); }
+        .btn-dificil:hover { background: #ff0055; box-shadow: 0 0 20px #ff0055; }
+
+    </style>
+</head>
+<body>
+
+    <div class="ui-layer">
+        <div id="menu">
+            <h1>GHOST HUNTER PRO</h1>
+            <p>NEON EDITION</p>
+            <button class="btn btn-facil" onclick="startGame('facil')">FÁCIL</button>
+            <button class="btn btn-normal" onclick="startGame('normal')">NORMAL</button>
+            <button class="btn btn-dificil" onclick="startGame('dificil')">DIFÍCIL</button>
+        </div>
+        
+        <div class="stats" id="stats">
+            <div>PUNTOS: <span id="score">0</span></div>
+            <div>VIDAS: <span id="lives">10</span></div>
+        </div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false }); 
+        const scoreElement = document.getElementById('score');
+        const livesElement = document.getElementById('lives');
+        const menuElement = document.getElementById('menu');
+        const statsElement = document.getElementById('stats');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        let score = 0;
+        let lives = 10;
+        let gameActive = false; 
+        let globalGhostSpeed = 1; 
+        let baseSpawnCooldown = 1000; // Incrementado para espaciarlos más
+        let currentSpawnCooldown = 1000; 
+        let lastSpawnTime = 0; 
+        let screenShake = 0; 
+        
+        const keys = {};
+
+        function startGame(dificultad) {
+            menuElement.style.display = 'none';
+            canvas.style.display = 'block';
+            statsElement.style.display = 'flex';
+
+            // Ajuste de tiempos para que no se amontonen
+            if (dificultad === 'facil') {
+                lives = 15; globalGhostSpeed = 0.8; baseSpawnCooldown = 1400; 
+            } else if (dificultad === 'normal') {
+                lives = 10; globalGhostSpeed = 1.3; baseSpawnCooldown = 900; 
+            } else if (dificultad === 'dificil') {
+                lives = 5; globalGhostSpeed = 2.0; baseSpawnCooldown = 500;  
+            }
+
+            lastSpawnTime = Date.now();
+            currentSpawnCooldown = baseSpawnCooldown;
+            livesElement.innerText = lives;
+            gameActive = true;
+            loop(); 
+        }
+
+        class FloatingText {
+            constructor(x, y, text, color) {
+                this.x = x; this.y = y; this.text = text; this.color = color;
+                this.alpha = 1; this.vy = -3;
+            }
+            update() { this.y += this.vy; this.vy *= 0.95; this.alpha -= 0.02; }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.font = "bold 20px 'Press Start 2P'";
+                ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+                ctx.fillText(this.text, this.x - 20, this.y);
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                this.size = Math.random() * 8 + 4; 
+                let angle = Math.random() * Math.PI * 2;
+                let speed = Math.random() * 15 + 5;
+                this.vx = Math.cos(angle) * speed; 
+                this.vy = Math.sin(angle) * speed;
+                this.alpha = 1;
+            }
+            update() {
+                this.vx *= 0.9; 
+                this.vy *= 0.9;
+                this.x += this.vx; this.y += this.vy;
+                this.size *= 0.95; 
+                this.alpha -= 0.03;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10; ctx.shadowColor = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        const player = {
+            x: canvas.width / 2, y: canvas.height - 100, size: 30, 
+            vx: 0, accel: 2.5, maxSpeed: 18, friction: 0.85, 
+            mouthOpen: 0, dir: 1, trail: []
+        };
+
+        const stars = Array.from({ length: 150 }, () => ({
+            x: Math.random() * canvas.width, 
+            y: Math.random() * canvas.height, 
+            size: Math.random() * 2 + 1, 
+            speed: Math.random() * 2 + 0.5
+        }));
+
+        const ghosts = [];
+        const particles = [];
+        const floatingTexts = [];
+        
+        const ghostTypes = [
+            { color: '#ff0055', points: 10, speedMult: 0.8 },
+            { color: '#00f2fe', points: 20, speedMult: 1.1 },
+            { color: '#00ffaa', points: 30, speedMult: 1.4 },
+            { color: '#ffea00', points: 50, speedMult: 1.8 } 
+        ];
+
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function spawnGhost() {
+            const type = ghostTypes[Math.floor(Math.random() * ghostTypes.length)];
+            ghosts.push({
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: -60,
+                speed: globalGhostSpeed * type.speedMult * (0.9 + Math.random() * 0.2),
+                ...type
+            });
+        }
+
+        function drawPlayer() {
+            player.trail.push({x: player.x, y: player.y});
+            if(player.trail.length > 5) player.trail.shift();
+            
+            ctx.save();
+            // Dibujar estela
+            for(let i=0; i<player.trail.length; i++) {
+                let p = player.trail[i];
+                ctx.fillStyle = `rgba(255, 234, 0, ${i * 0.1})`;
+                ctx.beginPath(); ctx.arc(p.x, p.y, player.size * (i/5), 0, Math.PI*2); ctx.fill();
+            }
+            
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.vx * 0.02);
+            if (player.dir === -1) ctx.scale(-1, 1);
+
+            let time = Date.now() * 0.01;
+            player.mouthOpen = (Math.sin(time) * 0.5 + 0.5) * (Math.PI / 4);
+
+            // CORRECCIÓN DE LA BOCA: Quitamos el resplandor masivo para que la boca se vea nítida
+            ctx.fillStyle = '#ffea00'; 
+            ctx.shadowBlur = 0; // Sombra a 0 para no manchar el hueco interior
+
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, player.size, player.mouthOpen, Math.PI * 2 - player.mouthOpen);
+            ctx.lineTo(0, 0);
+            ctx.fill();
+            
+            // Ojo
+            ctx.fillStyle = '#020205';
+            ctx.beginPath();
+            ctx.arc(0, -15, 4, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+
+        function drawGhost(g) {
+            ctx.save();
+            ctx.shadowBlur = 30; 
+            ctx.shadowColor = g.color;
+            ctx.fillStyle = g.color;
+            
+            let R = 22; 
+            
+            ctx.beginPath();
+            ctx.arc(g.x, g.y, R, Math.PI, 0);
+            ctx.lineTo(g.x + R, g.y + R + 8);
+            
+            let wave = R * 2 / 3;
+            let footOffset = Math.sin(Date.now() * 0.01) * 3;
+            for(let i = 0; i < 3; i++) {
+                ctx.lineTo((g.x + R) - (i * wave + wave/2), g.y + R - 2 + footOffset);
+                ctx.lineTo((g.x + R) - ((i + 1) * wave), g.y + R + 8 - footOffset);
+            }
+            ctx.lineTo(g.x - R, g.y);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(g.x - 9, g.y - 5, 7, 0, Math.PI * 2);
+            ctx.arc(g.x + 9, g.y - 5, 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#05000a'; 
+            ctx.beginPath();
+            let dx = player.x - g.x;
+            let dy = player.y - g.y;
+            let dist = Math.hypot(dx, dy) || 1;
+            let pupilX = (dx / dist) * 3.5; 
+            let pupilY = (dy / dist) * 3.5;
+
+            ctx.arc(g.x - 9 + pupilX, g.y - 5 + pupilY, 3.5, 0, Math.PI * 2);
+            ctx.arc(g.x + 9 + pupilX, g.y - 5 + pupilY, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function triggerShake() { screenShake = 20; }
+
+        function update() {
+            if (!gameActive) return;
+
+            if (keys['ArrowLeft']) player.vx -= player.accel;
+            if (keys['ArrowRight']) player.vx += player.accel;
+            
+            player.vx *= player.friction; 
+            
+            if (player.vx > player.maxSpeed) player.vx = player.maxSpeed;
+            if (player.vx < -player.maxSpeed) player.vx = -player.maxSpeed;
+            
+            player.x += player.vx;
+            if (player.vx < -0.5) player.dir = -1; else if (player.vx > 0.5) player.dir = 1;
+
+            if (player.x < player.size) { player.x = player.size; player.vx *= -0.5; }
+            if (player.x > canvas.width - player.size) { player.x = canvas.width - player.size; player.vx *= -0.5; }
+
+            stars.forEach(s => {
+                s.y += s.speed;
+                if(s.y > canvas.height) {
+                    s.y = 0;
+                    s.x = Math.random() * canvas.width;
+                }
+            });
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                if (particles[i].alpha <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                floatingTexts[i].update();
+                if (floatingTexts[i].alpha <= 0) floatingTexts.splice(i, 1);
+            }
+
+            let now = Date.now();
+            if (now - lastSpawnTime > currentSpawnCooldown) {
+                spawnGhost();
+                lastSpawnTime = now;
+                // Varianza más moderada para que no aparezcan 3 de golpe
+                currentSpawnCooldown = baseSpawnCooldown * (0.8 + Math.random() * 0.4); 
+            }
+
+            for (let i = ghosts.length - 1; i >= 0; i--) {
+                const g = ghosts[i];
+                g.y += g.speed;
+
+                const dist = Math.hypot(player.x - g.x, player.y - g.y);
+                if (dist < player.size + 20) { 
+                    score += g.points;
+                    scoreElement.innerText = score;
+                    floatingTexts.push(new FloatingText(g.x, g.y - 20, `+${g.points}`, g.color));
+                    for(let p=0; p<30; p++) particles.push(new Particle(g.x, g.y, g.color));
+                    ghosts.splice(i, 1);
+                    continue;
+                }
+
+                if (g.y > canvas.height + 50) {
+                    ghosts.splice(i, 1);
+                    lives--;
+                    livesElement.innerText = lives;
+                    triggerShake(); 
+                    
+                    ctx.fillStyle = "rgba(255, 0, 85, 0.3)";
+                    ctx.fillRect(0,0, canvas.width, canvas.height);
+
+                    if (lives <= 0) {
+                        gameActive = false;
+                        for(let p=0; p<100; p++) particles.push(new Particle(player.x, player.y, '#ffea00')); 
+                    }
+                }
+            }
+        }
+
+        function loop() {
+            ctx.fillStyle = '#020205';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            stars.forEach(s => {
+                ctx.fillStyle = `rgba(255, 255, 255, 0.6)`;
+                ctx.fillRect(s.x, s.y, s.size, s.size);
+            });
+
+            ctx.save();
+            if (screenShake > 0) {
+                let dx = (Math.random() - 0.5) * 20;
+                let dy = (Math.random() - 0.5) * 20;
+                ctx.translate(dx, dy);
+                screenShake--;
+            }
+
+            update();
+            particles.forEach(p => p.draw());
+            ghosts.forEach(drawGhost);
+            
+            if(gameActive) drawPlayer(); 
+
+            floatingTexts.forEach(ft => ft.draw());
+
+            ctx.restore(); 
+
+            if (!gameActive) {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+                ctx.fillRect(0,0, canvas.width, canvas.height);
+                
+                ctx.textAlign = "center";
+                ctx.shadowBlur = 40;
+                
+                ctx.fillStyle = "#ff0055";
+                ctx.shadowColor = "#ff0055";
+                ctx.font = "bold 60px 'Press Start 2P'";
+                ctx.fillText("FIN DEL JUEGO", canvas.width/2, canvas.height/2 - 50);
+                
+                ctx.fillStyle = "#00f2fe";
+                ctx.shadowColor = "#00f2fe";
+                ctx.font = "30px 'Press Start 2P'";
+                ctx.fillText("PUNTUACIÓN FINAL: " + score, canvas.width/2, canvas.height/2 + 60);
+                
+                ctx.fillStyle = "#fff";
+                ctx.shadowColor = "#fff";
+                ctx.font = "16px 'Press Start 2P'";
+                
+                if (Math.floor(Date.now() / 500) % 2 === 0) {
+                    ctx.fillText("> PULSA F5 PARA VOLVER AL MENÚ <", canvas.width/2, canvas.height/2 + 160);
+                }
+            }
+
+            requestAnimationFrame(loop);
+        }
+    </script>
+</body>
+</html>
