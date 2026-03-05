@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<title>Pong de Gossos 🐶</title>
+<style>
+    body {
+        margin: 0;
+        background: #87CEEB;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        text-align: center;
+    }
+    canvas {
+        background: #4CAF50;
+        display: block;
+        margin: auto;
+        border: 4px solid black;
+    }
+    h1 {
+        margin: 10px;
+    }
+</style>
+</head>
+<body>
+
+<h1>🐶 Pong de Gossos 🦴</h1>
+<h2 id="score">0 - 0</h2>
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let playerScore = 0;
+let opponentScore = 0;
+
+const dogWidth = 20;
+const dogHeight = 100;
+
+let player = {
+    x: 10,
+    y: canvas.height / 2 - dogHeight / 2,
+    dy: 0
+};
+
+let opponent = {
+    x: canvas.width - 30,
+    y: canvas.height / 2 - dogHeight / 2
+};
+
+let bone = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    radius: 10,
+    speed: 4,
+    dx: 4,
+    dy: 4
+};
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp") player.dy = -6;
+    if (e.key === "ArrowDown") player.dy = 6;
+});
+
+document.addEventListener("keyup", () => {
+    player.dy = 0;
+});
+
+function drawDog(x, y) {
+    ctx.font = "60px Arial";
+    ctx.fillText("🐶", x, y + 60);
+}
+
+function drawBone() {
+    ctx.font = "30px Arial";
+    ctx.fillText("🦴", bone.x, bone.y);
+}
+
+function move() {
+    player.y += player.dy;
+
+    // Límit jugador
+    if (player.y < 0) player.y = 0;
+    if (player.y + dogHeight > canvas.height)
+        player.y = canvas.height - dogHeight;
+
+    // Moviment automàtic oponent
+    if (opponent.y + dogHeight / 2 < bone.y)
+        opponent.y += 4;
+    else
+        opponent.y -= 4;
+
+    // Moviment os
+    bone.x += bone.dx;
+    bone.y += bone.dy;
+
+    // Rebot superior i inferior
+    if (bone.y < 0 || bone.y > canvas.height)
+        bone.dy *= -1;
+
+    // Col·lisió jugador
+    if (bone.x < player.x + dogWidth &&
+        bone.y > player.y &&
+        bone.y < player.y + dogHeight) {
+        bone.dx *= -1;
+    }
+
+    // Col·lisió oponent
+    if (bone.x > opponent.x &&
+        bone.y > opponent.y &&
+        bone.y < opponent.y + dogHeight) {
+        bone.dx *= -1;
+    }
+
+    // Punt jugador
+    if (bone.x > canvas.width) {
+        playerScore++;
+        resetBone();
+    }
+
+    // Punt oponent
+    if (bone.x < 0) {
+        opponentScore++;
+        resetBone();
+    }
+
+    document.getElementById("score").innerText =
+        playerScore + " - " + opponentScore;
+
+    // Final del joc
+    if (playerScore === 11 || opponentScore === 11) {
+        alert(playerScore === 11 ? "🐶 Has guanyat!" : "🐶 L'oponent guanya!");
+        playerScore = 0;
+        opponentScore = 0;
+    }
+}
+
+function resetBone() {
+    bone.x = canvas.width / 2;
+    bone.y = canvas.height / 2;
+    bone.dx *= -1;
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawDog(player.x, player.y);
+    drawDog(opponent.x, opponent.y);
+    drawBone();
+}
+
+function gameLoop() {
+    move();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+
+</body>
+</html>
